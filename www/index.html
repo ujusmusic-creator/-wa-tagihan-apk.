@@ -923,6 +923,78 @@ function formatRp(v) {
 /* ============================================================
    UTILITY: total tagihan = RPTAG (nominal) + BK
    ============================================================ */
+
+// EDIT NOMINAL PELANGGAN
+function loadNominalOverrides() {
+  try {
+    return JSON.parse(localStorage.getItem('wa_tagihan_nominal_edit') || '{}');
+  } catch (e) {
+    return {};
+  }
+}
+
+function applyNominalOverrides() {
+  const saved = loadNominalOverrides();
+  App.customers.forEach(c => {
+    const v = saved[String(c.idpel)];
+    if (v) {
+      c.nominal = Number(v.nominal) || 0;
+      c.bk = Number(v.bk) || 0;
+    }
+  });
+}
+
+function editNominalPelanggan(idpel) {
+  const c = App.customers.find(x => String(x.idpel) === String(idpel));
+  if (!c) {
+    showToast('Data pelanggan tidak ditemukan', 'warning');
+    return;
+  }
+
+  const tagihanInput = prompt(
+    'Nominal TAGIHAN (Rp), tanpa titik/koma:',
+    String(Number(c.nominal) || 0)
+  );
+  if (tagihanInput === null) return;
+
+  const bkInput = prompt(
+    'Nominal BK (Rp), tanpa titik/koma:',
+    String(Number(c.bk) || 0)
+  );
+  if (bkInput === null) return;
+
+  const parseRupiah = value => {
+    const raw = String(value).trim().replace(/[^\d]/g, '');
+    return raw === '' ? NaN : Number(raw);
+  };
+
+  const nominal = parseRupiah(tagihanInput);
+  const bk = parseRupiah(bkInput);
+
+  if (!Number.isSafeInteger(nominal) || !Number.isSafeInteger(bk) ||
+      nominal < 0 || bk < 0) {
+    showToast('Nominal harus angka bulat Rp 0 atau lebih', 'warning');
+    return;
+  }
+
+  const saved = loadNominalOverrides();
+  saved[String(c.idpel)] = { nominal, bk };
+
+  try {
+    localStorage.setItem('wa_tagihan_nominal_edit', JSON.stringify(saved));
+  } catch (e) {
+    showToast('Gagal menyimpan nominal. Penyimpanan mungkin penuh.', 'warning');
+    return;
+  }
+
+  c.nominal = nominal;
+  c.bk = bk;
+
+  updateDashboard();
+  renderTable();
+  showToast('Nominal Tagihan dan BK berhasil diperbarui', 'success');
+}
+
 function getTotal(c) {
   return (Number(c.nominal) || 0) + (Number(c.bk) || 0);
 }
@@ -1578,6 +1650,7 @@ function sortCustomers(list) {
    RENDER TABLE
    ============================================================ */
 function renderTable() {
+  applyNominalOverrides();
   const container = document.getElementById('tableArea');
 
   if (App.customers.length === 0) {
@@ -1681,7 +1754,9 @@ function renderTable() {
       cells += `<button class="btn btn-sm" style="background:var(--gray-100);color:var(--gray-500);border:1px solid var(--gray-200);cursor:default" disabled title="Tidak ada No. HP">📵</button>`;
     }
 
-    if (c._source === 'manual') {
+    cells += `<button class="btn btn-sm" style="background:var(--gray-100);color:var(--gray-700);border:1px solid var(--gray-200)" onclick="editNominalPelanggan('${escHTML(c.idpel)}')" title="Edit Tagihan dan BK">✏️ Edit Rp</button>`;
+
+        if (c._source === 'manual') {
       cells += `<button class="btn btn-sm" style="background:var(--gray-100);color:var(--gray-700);border:1px solid var(--gray-200)" onclick="openEditManual('${escHTML(c.idpel)}')" title="Edit data pelanggan">✏️ Edit</button>`;
     }
 
